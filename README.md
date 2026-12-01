@@ -14,3 +14,5 @@ My solutions for [Advent of Code](https://adventofcode.com).
 | [2022](https://adventofcode.com/2022) | 50    | Typescript |
 | [2023](https://adventofcode.com/2023) | 50    | Typescript |
 | [2024](https://adventofcode.com/2024) | 50    | Python     |
+| [2025](https://adventofcode.com/2025) | 24    | Rust       |
+| [2026](https://adventofcode.com/2026) | 2     | Python     |

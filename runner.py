@@ -1,10 +1,10 @@
 #!/bin/bash python3
 
 
-from enum import Enum
 import subprocess
 import sys
 import time
+from enum import Enum
 
 TIMEOUT = 15
 WARNING_TIME = 5
@@ -39,6 +39,7 @@ COMMANDS = {
     2023: lambda day: ["bun", "--silent", "start", f"{day}"],
     2024: lambda day: ["poetry", "run", "solve", f"{day}"],
     2025: lambda day: ["./target/release/y2025", f"{day}"],
+    2026: lambda day: ["poetry", "run", "solve", f"{day}"],
 }
 
 
@@ -46,9 +47,9 @@ def run_year(year):
     if year in PRE_RUN:
         subprocess.run(
             PRE_RUN[year],
+            check=False,
             cwd=f"{year}",
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
+            capture_output=True,
         )
 
     for day in range(1, 26):
@@ -72,9 +73,9 @@ def run_year(year):
         try:
             output = subprocess.run(
                 COMMANDS[year](day),
+                check=False,
                 cwd=f"{year}",
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
+                capture_output=True,
                 timeout=TIMEOUT,
             )
             end_time = time.time()
@@ -100,7 +101,7 @@ def run_year(year):
 
 
 def main():
-    years = sys.argv[1:] or range(2015, 2026)
+    years = sys.argv[1:] or range(2015, 2027)
 
     for year in years:
         run_year(int(year))
