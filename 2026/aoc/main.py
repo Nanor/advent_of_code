@@ -13,10 +13,9 @@ def main():
 
     day_puzzle = Day()
 
-    if hasattr(day_puzzle, "part1"):
-        print(day_puzzle.part1())
-    if hasattr(day_puzzle, "part2"):
-        print(day_puzzle.part2())
+    day_puzzle.setup()
+    print(day_puzzle.part1())
+    print(day_puzzle.part2())
 
 
 if __name__ == "__main__":

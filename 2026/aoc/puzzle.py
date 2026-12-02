@@ -17,6 +17,8 @@ class Puzzle(ABC):
         else:
             self.data = get_data(year=self.year, day=self.day)
 
+    def setup(self) -> None: ...
+
     @abstractmethod
     def part1(self) -> str | int: ...
 

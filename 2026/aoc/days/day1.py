@@ -11,9 +11,8 @@ class Day1(Puzzle):
     counts: dict[int, int]
     ordered_ids: list[int]
 
-    def __init__(self, data: str | None = None) -> None:
-        super().__init__(data)
-
+    @override
+    def setup(self) -> None:
         self.counts = defaultdict(lambda: 0)
 
         for line in self.data.split("\n"):
