@@ -1,4 +1,3 @@
-from collections import defaultdict
 from typing import override
 
 from aoc.puzzle import Puzzle
@@ -20,15 +19,10 @@ class Day2(Puzzle):
         distance = 0
 
         for point in self.waypoints:
-            d = (point - distance) % 6
-            distance += d if d > 0 else 6
+            distance += (point - distance) % 6 or 6
 
         return distance
 
     @override
     def part2(self) -> int:
-        counts: dict[int, int] = defaultdict(lambda: 0)
-        for point in self.waypoints:
-            counts[point] += 1
-
-        return sum(counts.values()) * 6 - 5
+        return len(self.waypoints) * 6 - 5
