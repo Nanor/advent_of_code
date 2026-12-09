@@ -1,192 +1,164 @@
 import re
-from functools import reduce
-from typing import override
-
-from z3 import Real, Solver
+from collections import defaultdict
+from itertools import combinations
+from math import gcd
+from typing import Self, override
 
 from aoc.puzzle import Puzzle
 
-type Statement = list[int | tuple[int, str]]
 
+class Statement:
+    vars: list[tuple[str, int]]
+    result: tuple[int, int]
 
-def invert(x: int | tuple[int, str]) -> int | tuple[int, str]:
-    if type(x) is int:
-        return -x
-    if type(x) is tuple:
-        return (-x[0], x[1])
-    raise TypeError()
+    def __init__(self, vars: list[tuple[str, int]], result: tuple[int, int]):
+        self.vars = vars
+        self.result = result
+
+    @classmethod
+    def from_line(cls, line: str) -> Self:
+        vars = []
+        result = (0, 0)
+        if m := re.search(r"(\w+) is at (\d+),(\d+)", line):
+            l, x, y = m.groups()
+            vars = [(l, 1)]
+            result = (int(x), int(y))
+        if m := re.search(r"(\w+) is ([+-]\d+),([+-]\d+) from (\w+)", line):
+            l, x, y, a = m.groups()
+            vars = [(l, 1), (a, -1)]
+            result = (int(x), int(y))
+        if m := re.search(r"(\w+) is between (\w+) and (\w+)", line):
+            l, a, b = m.groups()
+            vars = [(l, 2), (a, -1), (b, -1)]
+            result = (0, 0)
+
+        return cls(vars, result)
+
+    def solve(self, values: dict[str, tuple[int, int]]) -> bool:
+        if len(self.vars) == 1:
+            [(name, coeff)] = self.vars
+            values[name] = (self.result[0] // coeff, self.result[1] // coeff)
+            return True
+        return False
+
+    def replace(self, values: dict[str, tuple[int, int]]):
+        new_vars: list[tuple[str, int]] = []
+        for var in self.vars:
+            if var[0] in values:
+                self.result = (
+                    self.result[0] - var[1] * values[var[0]][0],
+                    self.result[1] - var[1] * values[var[0]][1],
+                )
+            else:
+                new_vars.append(var)
+
+        self.vars = new_vars
+
+    @override
+    def __repr__(self) -> str:
+        return (
+            " + ".join(f"{c} * {n}" for (n, c) in self.vars)
+            + f" = ({self.result[0]}, {self.result[1]})"
+        )
+
+    def __mul__(self, m: int):
+        return Statement(
+            [(n, c * m) for n, c in self.vars], (self.result[0] * m, self.result[1] * m)
+        )
+
+    def __add__(self, other: Self):
+        vars: dict[str, int] = defaultdict(lambda: 0)
+        for n, c in self.vars + other.vars:
+            vars[n] += c
+
+        new_vars = [(n, vars[n]) for n in sorted(vars.keys()) if vars[n] != 0]
+        a = self.result[0] + other.result[0]
+        b = self.result[1] + other.result[1]
+
+        div = gcd(*[x for x in [*[v[1] for v in new_vars], a, b] if x != 0]) or 1
+        if len(new_vars) and new_vars[0][1] < 0:
+            div *= -1
+
+        return Statement(
+            [(n, c // div) for n, c in new_vars],
+            (a // div, b // div),
+        )
+
+    def __getitem__(self, str: str) -> int:
+        try:
+            return next(v[1] for v in self.vars if v[0] == str)
+        except StopIteration:
+            raise KeyError
+
+    def __contains__(self, str: str) -> bool:
+        return any(v[0] == str for v in self.vars)
+
+    @property
+    def labels(self) -> set[str]:
+        return {v[0] for v in self.vars}
 
 
 class Day7(Puzzle):
     day: int = 7
 
     statements: list[Statement]
-    values: dict[str, int]
-
-    def parse(self):
-        self.statements = []
-
-        for line in self.data.splitlines():
-            if m := re.search(r"(\w+) is at (\d+),(\d+)", line):
-                l, x, y = m.groups()
-                self.statements.append([(-1, f"{l}_x"), int(x)])
-                self.statements.append([(-1, f"{l}_y"), int(y)])
-            if m := re.search(r"(\w+) is ([+-]\d+),([+-]\d+) from (\w+)", line):
-                l, x, y, a = m.groups()
-                self.statements.append([(-1, f"{l}_x"), int(x), (1, f"{a}_x")])
-                self.statements.append([(-1, f"{l}_y"), int(y), (1, f"{a}_y")])
-            if m := re.search(r"(\w+) is between (\w+) and (\w+)", line):
-                l, a, b = m.groups()
-                self.statements.append([(-2, f"{l}_x"), (1, f"{a}_x"), (1, f"{b}_x")])
-                self.statements.append([(-2, f"{l}_y"), (1, f"{a}_y"), (1, f"{b}_y")])
-
-    # def replace(self, x: tuple[int, str], y: tuple[int, str]):
-    #     primary = x[1] if (x[1] == "X_x" or x[1] == "X_y") else y[1]
-    #     secondary = x[1] if primary is y[1] else y[1]
-
-    #     sign = 1 if x[0] == y[0] else -1
-
-    #     for i, s in enumerate(self.statements):
-    #         self.statements[i] = [
-    #             (a[0] * sign, primary) if type(a) is tuple and a[1] == secondary else a
-    #             for a in s
-    #         ]
-
-    # def solve(self):
-    #     values: dict[str, int] = {}
-
-    #     for count in range(10):
-    #         for s in self.statements:
-    #             if len(s) == 2:
-    #                 try:
-    #                     x = next(a for a in s if type(a) is tuple)
-    #                     y = next(a for a in s if type(a) is int)
-    #                     values[x[1]] = -1 * y // x[0]
-    #                 except StopIteration:
-    #                     pass
-
-    #                 [s1, s2] = s
-    #                 if type(s1) is tuple and type(s2) is tuple:  # noqa: SIM102
-    #                     if s1[0] == s2[0] or s1[0] == -s2[0]:
-    #                         self.replace(s1, (-s2[0], s2[1]))
-
-    #         for i, s in enumerate(self.statements):
-    #             self.statements[i] = [
-    #                 values[a[1]] * a[0] if type(a) is tuple and a[1] in values else a
-    #                 for a in s
-    #             ]
-
-    #         for i, s in enumerate(self.statements):
-    #             numbers = sum(x for x in s if type(x) is int)
-    #             unknowns: dict[str, int] = defaultdict(lambda: 0)
-    #             for x in s:
-    #                 if type(x) is tuple:
-    #                     unknowns[x[1]] += x[0]
-
-    #             self.statements[i] = (
-    #                 [(unknowns[l], l) for l in sorted(unknowns) if unknowns[l]]
-    #             ) + [numbers]
-
-    #         for s1 in self.statements:
-    #             for s2 in self.statements:
-    #                 if (
-    #                     s1 != s2
-    #                     and len(s1) == len(s2)
-    #                     and len(s1) > 2
-    #                     and len(set(s1) & set(s2)) + 1 == len(s1)
-    #                 ):
-    #                     (x,) = set(s1) - set(s2)
-    #                     (y,) = set(s2) - set(s1)
-
-    #                     if type(x) is tuple and type(y) is int:
-    #                         values[x[1]] = y // x[0]
-    #                     elif (
-    #                         type(x) is tuple
-    #                         and type(y) is tuple
-    #                         and (x[0] == y[0] or x[0] == -y[0])
-    #                     ):
-    #                         self.replace(x, y)
-
-    #         if count > 20:
-    #             new_statements: list[Statement] = []
-    #             for s in self.statements:
-    #                 if len(s) == 3:
-    #                     var = next(x for x in s if type(x) is tuple)
-    #                     stat = list(s)
-
-    #                     if var[1] in ["X_x", "X_y", "SHOVEL_x", "SHOVEL_y"]:
-    #                         continue
-
-    #                     for i, s2 in enumerate(self.statements):
-    #                         if var in s2:
-    #                             new_statements.append(s2 + [invert(x) for x in stat])
-    #                         if (-var[0], var[1]) in s2:
-    #                             new_statements.append(s2 + stat)
-    #             self.statements += new_statements
-
-    #         # if count > 50:
-    #         #     still_unknowns = {
-    #         #         x[1] for s in self.statements for x in s if type(x) is tuple
-    #         #     }
-
-    #         #     try:
-    #         #         random_value = (still_unknowns - {"X_x", "X_y"}).pop()
-    #         #         values[random_value] = randint(100, 100000)
-    #         #         print(random_value)
-    #         #     except KeyError:
-    #         #         pass
-
-    #         self.statements = reduce(
-    #             lambda acc, s: acc if s in acc else acc + [s],
-    #             self.statements,
-    #             self.statements[:0],
-    #         )
-
-    #     with open("out.log", mode="w") as fout:
-    #         for s in self.statements:
-    #             print(s, file=fout)
-    #         for x, y in values.items():
-    #             print(x, "=", y, file=fout)
-
-    #     self.values = values
+    values: dict[str, tuple[int, int]]
+    labels: set[str]
 
     @override
     def setup(self) -> None:
-        self.parse()
+        self.statements = [Statement.from_line(l) for l in self.data.splitlines()]
+        self.values = {}
+        self.labels = set()
+        for s in self.statements:
+            self.labels |= s.labels
+
+    def find_values(self):
+        while True:
+            length = len(self.statements)
+            self.statements = [s for s in self.statements if not s.solve(self.values)]
+            for s in self.statements:
+                s.replace(self.values)
+            self.statements = [s for s in self.statements if len(s.vars) > 0]
+            if length == len(self.statements):
+                break
 
     @override
-    def part1(self) -> str | int:
-        labels = {x[1] for s in self.statements for x in s if type(x) is tuple}
-        variables = {x: Real(x) for x in labels}
+    def part1(self) -> str:
+        while "SHOVEL" not in self.values:
+            self.find_values()
 
-        solver = Solver()
-        for s in self.statements:
-            solver.add(
-                0
-                == reduce(
-                    lambda acc, x: acc + x,
-                    [x if type(x) == int else x[0] * variables[x[1]] for x in s],
-                    0,
-                )
-            )
-
-        return f"{next(solver.solutions(variables['SHOVEL_x']))!s},{next(solver.solutions(variables['SHOVEL_y']))!s}"
+        shovel = self.values["SHOVEL"]
+        return f"{shovel[0]!s},{shovel[1]!s}"
 
     @override
     def part2(self) -> str:
-        labels = {x[1] for s in self.statements for x in s if type(x) is tuple}
+        while "X" not in self.values:
+            for label in self.labels:
+                s = [s for s in self.statements if label in s]
 
-        variables = {x: Real(x) for x in labels}
+                if len(s) >= 2:
+                    for s1, s2 in combinations(s, 2):
+                        new_s = s1 * s2[label] + s2 * s1[label] * -1
+                        if len(new_s.labels) <= min(len(s1.labels), len(s2.labels)):
+                            self.statements.append(new_s)
 
-        solver = Solver()
-        for s in self.statements:
-            solver.add(
-                0
-                == reduce(
-                    lambda acc, x: acc + x,
-                    [x if type(x) == int else x[0] * variables[x[1]] for x in s],
-                    0,
-                )
-            )
+            self.statements = list(set(self.statements))
 
-        return f"{next(solver.solutions(variables['X_x']))!s},{next(solver.solutions(variables['X_y']))!s}"
+            while True:
+                try:
+                    s1 = next(s for s in self.statements if len(s.vars) == 2)
+                    to_remove = next(l for l in s1.labels if l != "X")
+
+                    for i, s2 in enumerate(self.statements):
+                        if to_remove in s2:
+                            new_s = s1 * s2[to_remove] + s2 * s1[to_remove] * -1
+                            self.statements[i] = new_s
+
+                except StopIteration:
+                    break
+
+            self.find_values()
+
+        x = self.values["X"]
+        return f"{x[0]!s},{x[1]!s}"
