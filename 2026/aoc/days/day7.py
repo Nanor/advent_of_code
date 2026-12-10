@@ -1,18 +1,16 @@
 import re
 from collections import defaultdict
+from dataclasses import dataclass
 from math import gcd
 from typing import Self, override
 
 from aoc.puzzle import Puzzle
 
 
+@dataclass
 class Statement:
     vars: list[tuple[str, int]]
     result: tuple[int, int]
-
-    def __init__(self, vars: list[tuple[str, int]], result: tuple[int, int]):
-        self.vars = vars
-        self.result = result
 
     @classmethod
     def from_line(cls, line: str) -> Self:
