@@ -1,6 +1,5 @@
 import re
 from collections import defaultdict
-from itertools import combinations
 from math import gcd
 from typing import Self, override
 
@@ -34,26 +33,6 @@ class Statement:
 
         return cls(vars, result)
 
-    def solve(self, values: dict[str, tuple[int, int]]) -> bool:
-        if len(self.vars) == 1:
-            [(name, coeff)] = self.vars
-            values[name] = (self.result[0] // coeff, self.result[1] // coeff)
-            return True
-        return False
-
-    def replace(self, values: dict[str, tuple[int, int]]):
-        new_vars: list[tuple[str, int]] = []
-        for var in self.vars:
-            if var[0] in values:
-                self.result = (
-                    self.result[0] - var[1] * values[var[0]][0],
-                    self.result[1] - var[1] * values[var[0]][1],
-                )
-            else:
-                new_vars.append(var)
-
-        self.vars = new_vars
-
     @override
     def __repr__(self) -> str:
         return (
@@ -66,22 +45,24 @@ class Statement:
             [(n, c * m) for n, c in self.vars], (self.result[0] * m, self.result[1] * m)
         )
 
+    def simplify(self):
+        div = gcd(*[v[1] for v in self.vars]) or 1
+        if len(self.vars) and self.vars[0][1] < 0:
+            div *= -1
+
+        return Statement(
+            [(n, c // div) for n, c in self.vars],
+            (self.result[0] // div, self.result[1] // div),
+        )
+
     def __add__(self, other: Self):
         vars: dict[str, int] = defaultdict(lambda: 0)
         for n, c in self.vars + other.vars:
             vars[n] += c
 
-        new_vars = [(n, vars[n]) for n in sorted(vars.keys()) if vars[n] != 0]
-        a = self.result[0] + other.result[0]
-        b = self.result[1] + other.result[1]
-
-        div = gcd(*[x for x in [*[v[1] for v in new_vars], a, b] if x != 0]) or 1
-        if len(new_vars) and new_vars[0][1] < 0:
-            div *= -1
-
         return Statement(
-            [(n, c // div) for n, c in new_vars],
-            (a // div, b // div),
+            [(n, c) for n, c in vars.items() if c != 0],
+            (self.result[0] + other.result[0], self.result[1] + other.result[1]),
         )
 
     def __getitem__(self, str: str) -> int:
@@ -97,68 +78,44 @@ class Statement:
     def labels(self) -> set[str]:
         return {v[0] for v in self.vars}
 
+    def remove_using(self, other: Self, target: str):
+        return self * other[target] + other * self[target] * -1
+
 
 class Day7(Puzzle):
     day: int = 7
 
     statements: list[Statement]
-    values: dict[str, tuple[int, int]]
-    labels: set[str]
 
     @override
     def setup(self) -> None:
         self.statements = [Statement.from_line(l) for l in self.data.splitlines()]
-        self.values = {}
-        self.labels = set()
-        for s in self.statements:
-            self.labels |= s.labels
+        self.solve()
 
-    def find_values(self):
+    def solve(self):
         while True:
-            length = len(self.statements)
-            self.statements = [s for s in self.statements if not s.solve(self.values)]
-            for s in self.statements:
-                s.replace(self.values)
-            self.statements = [s for s in self.statements if len(s.vars) > 0]
-            if length == len(self.statements):
+            try:
+                to_remove, statement = next(
+                    (l, s)
+                    for s in self.statements
+                    for l in s.labels
+                    if l != "SHOVEL" and l != "X"
+                )
+            except StopIteration:
                 break
+
+            self.statements = [
+                s.remove_using(statement, to_remove).simplify() if to_remove in s else s
+                for s in self.statements
+            ]
+            self.statements = [s for s in self.statements if len(s.vars) > 0]
 
     @override
     def part1(self) -> str:
-        while "SHOVEL" not in self.values:
-            self.find_values()
-
-        shovel = self.values["SHOVEL"]
+        shovel = next(s for s in self.statements if "SHOVEL" in s).result
         return f"{shovel[0]!s},{shovel[1]!s}"
 
     @override
     def part2(self) -> str:
-        while "X" not in self.values:
-            for label in self.labels:
-                s = [s for s in self.statements if label in s]
-
-                if len(s) >= 2:
-                    for s1, s2 in combinations(s, 2):
-                        new_s = s1 * s2[label] + s2 * s1[label] * -1
-                        if len(new_s.labels) <= min(len(s1.labels), len(s2.labels)):
-                            self.statements.append(new_s)
-
-            self.statements = list(set(self.statements))
-
-            while True:
-                try:
-                    s1 = next(s for s in self.statements if len(s.vars) == 2)
-                    to_remove = next(l for l in s1.labels if l != "X")
-
-                    for i, s2 in enumerate(self.statements):
-                        if to_remove in s2:
-                            new_s = s1 * s2[to_remove] + s2 * s1[to_remove] * -1
-                            self.statements[i] = new_s
-
-                except StopIteration:
-                    break
-
-            self.find_values()
-
-        x = self.values["X"]
+        x = next(s for s in self.statements if "X" in s).result
         return f"{x[0]!s},{x[1]!s}"
